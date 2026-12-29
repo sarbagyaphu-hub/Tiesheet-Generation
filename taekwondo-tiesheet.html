@@ -6,21 +6,26 @@
 <title>Taekwondo Tiesheet Generator</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#eef1f6;color:#14213d;font:15px/1.45 Arial,Helvetica,sans-serif}
+html{scroll-behavior:smooth}
+body{margin:0;background:#eef1f6;color:#14213d;font:15px/1.45 system-ui,Arial,sans-serif}
 .app{max-width:1180px;margin:auto;padding:18px}
-header{background:#14213d;color:#fff;padding:20px 24px;border-bottom:6px solid;border-image:linear-gradient(90deg,#1554b5 50%,#c62828 50%) 1}
-h1{margin:0;font-size:28px} h2{margin:0 0 12px;font-size:19px}
-section{background:#fff;padding:20px;margin-top:16px;border-radius:8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#14213d;color:#fff;padding:18px 24px;border-radius:10px 10px 0 0;border-bottom:6px solid;border-image:linear-gradient(90deg,#1554b5 50%,#c62828 50%) 1}
+#headLogo{height:56px;width:56px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+h1{margin:0;font-size:28px;flex:1}
+nav a{color:#fff;margin-right:14px}
+h2{margin:0 0 12px;font-size:19px}
+section{background:#fff;padding:20px;margin-top:16px;border-radius:8px;border:1px solid #d5dce8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 label{display:block;font-weight:bold}
 input,textarea{width:100%;margin-top:4px;padding:10px;border:1px solid #bcc6d6;border-radius:6px;font:inherit}
-textarea{min-height:150px}
-.cat{border:1px solid #d5dce8;border-radius:8px;padding:14px;margin-top:12px}
+textarea{min-height:140px}
+:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.cat{border:1px solid #d5dce8;border-left:5px solid #1554b5;border-radius:8px;padding:14px;margin-top:12px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 button{border:0;border-radius:6px;padding:10px 15px;font-weight:bold;cursor:pointer;background:#e3e9f3;color:#14213d}
 button.main{background:#1554b5;color:#fff}
 button:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
-#msg{margin-top:12px;font-weight:bold}
+.msg{margin-top:12px;font-weight:bold}
 #preview{overflow-x:auto}
 .sheet{display:block;width:100%;min-width:800px;background:#fff;border:1px solid #ccd;margin-top:14px}
 #print{display:none}
@@ -36,17 +41,40 @@ button:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
 </head>
 <body>
 <div class="app">
-  <header><h1>Taekwondo Tiesheet Generator</h1></header>
-  <section>
+  <header>
+    <img id="headLogo" alt="Competition logo" hidden>
+    <h1>Taekwondo Tiesheet Generator</h1>
+    <nav><a href="#details">Details</a><a href="#officials">Officials</a><a href="#weights">Categories</a><a href="#sheets">Tiesheets</a></nav>
+  </header>
+
+  <section id="details">
     <h2>Competition details</h2>
     <div class="grid">
       <label>Competition name<input id="game"></label>
       <label>Date<input id="date" type="date"></label>
       <label>Organizer<input id="organizer"></label>
       <label>Venue<input id="venue"></label>
+      <label>Logo link<input id="logoUrl" type="url" placeholder="https://.../logo.png"></label>
+      <label>Or upload a logo<input id="logoFile" type="file" accept="image/*"></label>
     </div>
+    <div class="bar"><button id="logoAdd" class="main">Add logo</button><button id="logoDel">Remove logo</button></div>
+    <div id="logoMsg" class="msg" aria-live="polite"></div>
   </section>
-  <section>
+
+  <section id="officials">
+    <h2>Officials and arenas</h2>
+    <p>One name per line. Each arena gets 1 technical official, 1 jury and the same number of referees. Extra people are listed as reserve.</p>
+    <div class="grid">
+      <label>Referees<textarea id="referees"></textarea></label>
+      <label>Technical officials<textarea id="technicals"></textarea></label>
+      <label>Jury<textarea id="juries"></textarea></label>
+      <label>Arena names<textarea id="arenas" placeholder="Arena A&#10;Arena B"></textarea></label>
+    </div>
+    <div class="bar"><button id="allocate" class="main">Allocate randomly</button></div>
+    <div id="offMsg" class="msg" aria-live="polite"></div>
+  </section>
+
+  <section id="weights">
     <h2>Weight categories</h2>
     <div>One competitor per line. To show a club, write: <b>Name, Club</b></div>
     <div id="cats"></div>
@@ -58,11 +86,12 @@ button:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
       <button id="load">Import JSON</button>
       <input id="file" type="file" accept=".json" hidden>
     </div>
-    <div id="msg" aria-live="polite"></div>
+    <div id="msg" class="msg" aria-live="polite"></div>
   </section>
-  <section>
-    <h2>Tiesheets</h2>
-    <div class="bar"><button id="pdf" class="main">Download PDF</button><button id="jpg" class="main">Download JPG</button><button id="printAll">Print all</button></div>
+
+  <section id="sheets">
+    <h2>Arena allocation and tiesheets</h2>
+    <div class="bar"><button id="pdf" class="main">Download PDF</button><button id="jpg" class="main">Download JPG</button><button id="printAll" class="main">Print all</button></div>
     <div id="preview"></div>
   </section>
 </div>
@@ -73,11 +102,13 @@ button:disabled,input:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
 'use strict';
 const $ = id => document.getElementById(id);
 const META = ['game','date','organizer','venue'];
+const OFF = ['referees','technicals','juries','arenas'];
 const PER_PAGE = 32;
-let draws = [], locked = false;
+let draws = [], locked = false, logo = '', allocation = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+const lines = v => v.split('\n').map(s => s.trim()).filter(Boolean);
 
 function rand(max) {               // unbiased cryptographic random integer
   const limit = Math.floor(2 ** 32 / max) * max, b = new Uint32Array(1);
@@ -108,13 +139,12 @@ function build(players) {
     return { round: 1 + Math.max(a.round || 0, b.round || 0), a, b };
   };
   const root = split(players.length, true);
-
   const matches = [];
   (function walk(node) {
     if (node.name !== undefined) return;
     walk(node.a); walk(node.b); matches.push(node);
   })(root);
-  matches.sort((x, y) => x.round - y.round);   // stable: top to bottom
+  matches.sort((x, y) => x.round - y.round);
   matches.forEach((m, i) => m.no = i + 1);
   return { root, rounds, byes: cap - players.length, matches: matches.length };
 }
@@ -122,18 +152,34 @@ function build(players) {
 function text(x, y, value, size = 11, extra = '') {
   return `<text x="${x}" y="${y}" font-size="${size}" ${extra}>${esc(value)}</text>`;
 }
-function line(d, color = '#333', extra = '') {
-  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" ${extra}/>`;
+function line(d, color = '#333') {
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5"/>`;
+}
+const center = 'text-anchor="middle" font-weight="bold"';
+
+/* Shared A4 frame: border, watermark, top-left logo and title */
+function frame(body) {
+  const meta = readMeta();
+  const info = [meta.organizer, meta.venue, meta.date].filter(Boolean).join('  |  ');
+  const image = (x, y, s, extra = '') =>
+    `<image href="${esc(logo)}" x="${x}" y="${y}" width="${s}" height="${s}" preserveAspectRatio="xMidYMid meet" ${extra}/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="sheet" viewBox="0 0 1122 793" font-family="Arial,sans-serif" fill="#111">
+    <rect x="20" y="20" width="1082" height="753" fill="#fff" stroke="#14213d" stroke-width="2"/>
+    ${logo ? image(351, 190, 420, 'opacity="0.08"') + image(32, 28, 64) : ''}
+    ${text(561, 55, cut(meta.game || 'Taekwondo Championship', 60), 24, center)}
+    ${text(561, 76, cut(info, 120), 12, 'text-anchor="middle"')}
+    ${body}
+  </svg>`;
 }
 
-/* One A4 page. Nodes at or below "base" round are drawn as entry lines. */
-function page(cat, meta, top, base, label) {
+/* One tiesheet page. Nodes at or below "base" round are drawn as entry lines. */
+function page(cat, top, base, label) {
   const isEntry = n => n.name !== undefined || n.round <= base;
   const entries = [];
   (function walk(n) { if (isEntry(n)) entries.push(n); else { walk(n.a); walk(n.b); } })(top);
 
   const cols = top.round - base;
-  const left = 40, nameW = 260, startX = left + nameW;
+  const left = 40, startX = left + 260;
   const colW = Math.min(160, (900 - startX) / cols);
   const gap = Math.min(52, 540 / entries.length);
   const x = r => startX + (r - base) * colW;
@@ -157,45 +203,128 @@ function page(cat, meta, top, base, label) {
       out += line(`M${from} ${cy}H${jx}V${y}`, color);
     });
     out += `<rect x="${jx - 13}" y="${y - 7}" width="26" height="14" rx="3" fill="#fff" stroke="#14213d"/>`;
-    out += text(jx, y + 3.5, n.no, 10, 'text-anchor="middle" font-weight="bold"');
+    out += text(jx, y + 3.5, n.no, 10, center);
     return y;
   }
   const endY = draw(top), endX = x(top.round);
   out += line(`M${endX + 13} ${endY}H${endX + 150}`, '#14213d');
-  out += text(endX + 82, endY - 6, top.round === cat.rounds ? 'CHAMPION' : `To finals sheet`, 11, 'text-anchor="middle" font-weight="bold"');
+  out += text(endX + 82, endY - 6, top.round === cat.rounds ? 'CHAMPION' : 'To finals sheet', 11, center);
 
-
-  const center = 'text-anchor="middle" font-weight="bold"';
-  const info = [meta.organizer, meta.venue, meta.date].filter(Boolean).join('  |  ');
   const medals = ['Gold', 'Silver', 'Bronze', 'Bronze']
     .map((m, i) => text(40 + i * 265, 727, `${m}: ______________________`, 12)).join('');
-  const signs = ['Draw official', 'Chief referee', 'Technical delegate']
+  const signs = ['Draw official', 'Jury', 'Technical delegate']
     .map((s, i) => text(40 + i * 365, 766, `${s}: ______________________`, 12)).join('');
 
-  return `<svg class="sheet" viewBox="0 0 1122 793" font-family="Arial,sans-serif" fill="#111">
-    <rect x="20" y="20" width="1082" height="753" fill="none" stroke="#14213d" stroke-width="2"/>
-    ${text(561, 55, cut(meta.game || 'Taekwondo Championship', 70), 24, center)}
-    ${text(561, 76, cut(info, 130), 12, 'text-anchor="middle"')}
-    ${text(40, 110, cut(cat.name, 70), 16, 'font-weight="bold"')}
+  return frame(`${text(40, 110, cut(cat.name, 70), 16, 'font-weight="bold"')}
     ${text(1082, 110, `${label}Competitors: ${cat.count}  |  Matches: ${cat.matches}`, 12, 'text-anchor="end"')}
     <path d="M40 118H1082" stroke="#14213d"/>
     ${out}
     ${text(40, 705, 'Blue line: Chung (blue corner).  Red line: Hong (red corner).  Boxed number: match number.', 10)}
-    ${medals}${signs}
-  </svg>`;
+    ${medals}${signs}`);
 }
 
 function sheets(cat) {
-  const meta = readMeta(), base = Math.log2(PER_PAGE);
-  if (cat.rounds <= base) return page(cat, meta, cat.root, 0, '');
+  const base = Math.log2(PER_PAGE);
+  if (cat.rounds <= base) return page(cat, cat.root, 0, '');
   const parts = [];
   (function walk(n) { if (n.round <= base) parts.push(n); else { walk(n.a); walk(n.b); } })(cat.root);
-  return parts.map((p, i) => page(cat, meta, p, 0, `Pool ${i + 1} of ${parts.length}  |  `)).join('')
-    + page(cat, meta, cat.root, base, 'Finals  |  ');
+  return parts.map((p, i) => page(cat, p, 0, `Pool ${i + 1} of ${parts.length}  |  `)).join('')
+    + page(cat, cat.root, base, 'Finals  |  ');
 }
 
+/* Arena allocation pages, 6 arenas per page */
+function arenaSheets() {
+  if (!allocation) return '';
+  const { arenas, reserve } = allocation, total = Math.ceil(arenas.length / 6);
+  return Array.from({ length: total }, (_, p) => {
+    let out = text(40, 118, `Arena allocation${total > 1 ? ` (${p + 1} of ${total})` : ''}`, 17, 'font-weight="bold"');
+    arenas.slice(p * 6, p * 6 + 6).forEach((a, i) => {
+      const x = 40 + (i % 3) * 351, y = 132 + Math.floor(i / 3) * 290;
+      const rows = [`Technical: ${a.technical}`, `Jury: ${a.jury}`, ...a.referees.map((r, n) => `Referee ${n + 1}: ${r}`)];
+      const gap = Math.min(20, 240 / rows.length);
+      out += `<rect x="${x}" y="${y}" width="340" height="278" fill="none" stroke="#14213d"/>
+        <rect x="${x}" y="${y}" width="340" height="28" fill="#14213d"/>
+        ${text(x + 170, y + 19, cut(a.name, 34), 14, center + ' fill="#fff"')}`;
+      rows.forEach((r, n) => out += text(x + 12, y + 46 + n * gap, cut(r, 44), Math.min(13, gap * .8)));
+    });
+    const spare = Object.entries(reserve).filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(', ')}`);
+    if (p === total - 1) spare.forEach((s, i) => out += text(40, 728 + i * 17, cut(`Reserve ${s}`, 170), 11));
+    return frame(out);
+  }).join('');
+}
+const allPages = () => arenaSheets() + draws.map(sheets).join('');
+
 const readMeta = () => Object.fromEntries(META.map(k => [k, $(k).value.trim()]));
-const say = (m, bad) => { $('msg').textContent = m; $('msg').style.color = bad ? '#c62828' : '#176b35'; };
+const say = (m, bad, id = 'msg') => { $(id).textContent = m; $(id).style.color = bad ? '#c62828' : '#176b35'; };
+
+function allocate() {
+  const [refs, techs, juries, arenas] = OFF.map(k => lines($(k).value));
+  const n = arenas.length;
+  const fail = m => say(m, true, 'offMsg');
+  if (!n) return fail('Add at least one arena name.');
+  if (refs.length < n || techs.length < n || juries.length < n)
+    return fail(`With ${n} arenas you need at least ${n} referees, ${n} technical officials and ${n} jury.`);
+  const everyone = [...refs, ...techs, ...juries].map(s => s.toLowerCase());
+  if (new Set(everyone).size < everyone.length) return fail('A name appears twice. Each person can hold only one role.');
+  if (new Set(arenas.map(s => s.toLowerCase())).size < n) return fail('Two arenas have the same name.');
+  if (allocation && !confirm('Replace the current allocation?')) return;
+  const r = shuffle(refs), t = shuffle(techs), j = shuffle(juries), each = Math.floor(r.length / n);
+  allocation = {
+    arenas: arenas.map(name => ({ name, technical: t.pop(), jury: j.pop(), referees: r.splice(0, each) })),
+    reserve: { referees: r, 'technical officials': t, jury: j }
+  };
+  render();
+  say(`Allocated ${each} referee(s) to each arena. See the allocation sheet below.`, false, 'offMsg');
+}
+
+/* Logo: stored as image data when possible, so it works in PDF and JPG */
+function toData(src) {
+  return new Promise((done, fail) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const w = img.naturalWidth || 500, h = img.naturalHeight || 500, k = Math.min(1, 500 / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      try { done(c.toDataURL('image/png')); } catch (e) { fail(e); }
+    };
+    img.onerror = fail;
+    img.src = src;
+  });
+}
+function setLogo(value) {
+  logo = value;
+  $('headLogo').hidden = !logo;
+  if (logo) $('headLogo').src = logo;
+  render();
+}
+$('logoAdd').onclick = async () => {
+  const url = $('logoUrl').value.trim();
+  if (!/^https?:\/\//i.test(url)) return say('Paste a link that starts with http or https.', true, 'logoMsg');
+  try {
+    setLogo(await toData(url));
+    say('Logo added.', false, 'logoMsg');
+  } catch {
+    const test = new Image();
+    test.onload = () => {
+      setLogo(url);
+      say('Logo added for preview and Print all. This website blocks copying it, so for PDF or JPG download the image and upload it here.', true, 'logoMsg');
+    };
+    test.onerror = () => say('That link did not open an image. Use a direct image link or upload the file.', true, 'logoMsg');
+    test.src = url;
+  }
+};
+$('logoFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  try { setLogo(await toData(url)); say('Logo added.', false, 'logoMsg'); }
+  catch { say('That file is not a readable image.', true, 'logoMsg'); }
+  URL.revokeObjectURL(url);
+};
+$('logoDel').onclick = () => { $('logoUrl').value = ''; setLogo(''); say('Logo removed.', false, 'logoMsg'); };
 
 function addCategory(name = '', players = '') {
   const d = document.createElement('div');
@@ -209,18 +338,20 @@ function addCategory(name = '', players = '') {
 }
 
 function render() {
-  $('preview').innerHTML = draws.length ? draws.map(sheets).join('') : 'No draw yet.';
+  const html = allPages();
+  $('preview').innerHTML = html || '<p>Nothing here yet. Allocate officials or generate draws.</p>';
   document.querySelectorAll('#cats input,#cats textarea,#cats button,#add,#gen,#load,#game,#date,#organizer,#venue')
     .forEach(e => e.disabled = locked);
   $('lock').textContent = locked ? 'Unlock draws' : 'Lock draws';
-  $('lock').disabled = $('save').disabled = $('printAll').disabled = $('pdf').disabled = $('jpg').disabled = !draws.length;
+  $('lock').disabled = !draws.length;
+  $('printAll').disabled = $('pdf').disabled = $('jpg').disabled = !html;
 }
 
 function generate() {
   try {
     const list = [...document.querySelectorAll('.cat')].map((d, i) => ({
       name: d.querySelector('input').value.trim() || `Category ${i + 1}`,
-      players: d.querySelector('textarea').value.split('\n').map(s => s.trim()).filter(Boolean)
+      players: lines(d.querySelector('textarea').value)
     })).filter(c => c.players.length);
     if (!list.length) throw Error('Enter competitors first.');
     for (const c of list) {
@@ -237,20 +368,33 @@ function generate() {
 
 $('add').onclick = () => addCategory();
 $('gen').onclick = generate;
+$('allocate').onclick = allocate;
 $('lock').onclick = () => {
   if (locked && !confirm('Unlock the draws?')) return;
   locked = !locked; render();
 };
 $('printAll').onclick = () => window.print();
-window.addEventListener('beforeprint', () => $('print').innerHTML = draws.map(sheets).join(''));
-META.forEach(k => $(k).oninput = () => draws.length && render());
+window.addEventListener('beforeprint', () => $('print').innerHTML = allPages());
+META.forEach(k => $(k).oninput = render);
+OFF.forEach(k => $(k).oninput = () => {
+  if (!allocation) return;
+  allocation = null; render();
+  say('Lists changed. Allocate again.', true, 'offMsg');
+});
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fileName = () => (readMeta().game || 'taekwondo-tiesheet').replace(/[\\/:*?"<>|]/g, '-');
 
 $('save').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 2, meta: readMeta(), locked, draws })], { type: 'application/json' }));
-  a.download = 'taekwondo-draw.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const officials = Object.fromEntries(OFF.map(k => [k, $(k).value]));
+  const data = { version: 2, meta: readMeta(), locked, draws, logo, officials, allocation };
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), 'taekwondo-draw.json');
 };
 $('load').onclick = () => $('file').click();
 $('file').onchange = async e => {
@@ -261,24 +405,21 @@ $('file').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (d.version !== 2 || !d.draws.every(c => c.root && Array.isArray(c.players))) throw Error();
     META.forEach(k => $(k).value = d.meta[k] || '');
+    OFF.forEach(k => $(k).value = d.officials?.[k] || '');
     $('cats').innerHTML = '';
     d.draws.forEach(c => addCategory(c.name, c.players.join('\n')));
-    draws = d.draws; locked = !!d.locked;
-    render(); say('Draw restored.');
+    if (!d.draws.length) addCategory();
+    draws = d.draws; locked = !!d.locked; allocation = d.allocation || null;
+    setLogo(/^(data:image\/|https?:)/i.test(d.logo) ? d.logo : '');
+    say('Draw restored.');
   } catch { say('This file is not a valid draw export from this version.', true); }
 };
 
-/* Download: each A4 page is drawn on a canvas at about 190 dpi */
-function download(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
+/* Each A4 page is drawn on a canvas at about 190 dpi */
 async function pageImages() {
+  if (logo && !logo.startsWith('data:')) throw Error('Upload the logo image file first, or use Print all.');
   const box = document.createElement('div'), out = [];
-  box.innerHTML = draws.map(sheets).join('');
+  box.innerHTML = allPages();
   for (const svg of box.querySelectorAll('svg')) {
     svg.setAttribute('width', 2244);
     svg.setAttribute('height', 1586);
@@ -320,19 +461,18 @@ function makePdf(jpegs) {            // jpegs: array of Uint8Array
   put(`trailer\n<</Size ${count}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts, { type: 'application/pdf' });
 }
-const fileName = () => (readMeta().game || 'taekwondo-tiesheet').replace(/[\\/:*?"<>|]/g, '-');
 
 $('pdf').onclick = async () => {
   try {
     const pages = await Promise.all((await pageImages()).map(async b => new Uint8Array(await b.arrayBuffer())));
     download(makePdf(pages), `${fileName()}.pdf`);
-  } catch { say('Could not create the PDF. Use Print all and choose Save as PDF.', true); }
+  } catch (e) { say(e.message || 'Could not create the PDF. Use Print all and choose Save as PDF.', true); alert($('msg').textContent); }
 };
 $('jpg').onclick = async () => {
   try {
     const pages = await pageImages();
     pages.forEach((b, i) => download(b, `${fileName()}${pages.length > 1 ? `-${i + 1}` : ''}.jpg`));
-  } catch { say('Could not create the JPG. Try Chrome or Edge.', true); }
+  } catch (e) { say(e.message || 'Could not create the JPG. Try Chrome or Edge.', true); alert($('msg').textContent); }
 };
 
 addCategory();
